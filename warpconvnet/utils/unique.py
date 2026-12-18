@@ -123,11 +123,13 @@ def unique_ravel(
 
 def unique_hashmap(
     bcoords: Int[Tensor, "N D"],  # noqa: F821
+    check_range: bool = True,
     **kwargs,
 ) -> Tuple[Int[Tensor, "M"], PackedHashTable]:  # noqa: F821
     """
     Args:
         bcoords: Batched coordinates (batch-indexed, 3D or 4D).
+        check_range: Range-check the coordinates; pass False only when they are known to be in range.
 
     Returns:
         unique_indices: bcoords[unique_indices] == unique
@@ -139,7 +141,7 @@ def unique_hashmap(
     # Pad 3D coords to 4D for PackedHashTable
     if bcoords.shape[1] == 3:
         bcoords = torch.nn.functional.pad(bcoords, (0, 1), value=0)
-    table = PackedHashTable.from_coords(bcoords, device=bcoords.device)
+    table = PackedHashTable.from_coords(bcoords, device=bcoords.device, check_range=check_range)
     return table.unique_index, table
 
 

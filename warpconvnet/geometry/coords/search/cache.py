@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Tuple, Optional
+from typing import Callable, Optional, Tuple
 from jaxtyping import Int
 
 from dataclasses import dataclass
@@ -152,6 +152,27 @@ class IntSearchCacheKey:
 
 
 class IntSearchCache(dict):
+    """Kernel maps by IntSearchCacheKey, plus one hash table per coordinate set."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._coordinate_tables = {}
+
+    def coordinate_table(
+        self,
+        tensor_stride: Tuple[int, ...],
+        offsets: Int[Tensor, "B+1"],  # noqa: F821
+        build: Callable[[], "PackedHashTable"],  # noqa: F821
+    ) -> "PackedHashTable":  # noqa: F821
+        """The coordinate set's hash table, built on first use.
+
+        Coordinate sets that share a cache are told apart by tensor stride and batch offsets,
+        as the kernel maps are told apart by offsets.
+        """
+        key = (tuple(tensor_stride), tuple(offsets.detach().cpu().tolist()))
+        if key not in self._coordinate_tables:
+            self._coordinate_tables[key] = build()
+        return self._coordinate_tables[key]
 
     def get(self, key: IntSearchCacheKey) -> Optional[IntSearchResult]:
         return super().get(key, None)

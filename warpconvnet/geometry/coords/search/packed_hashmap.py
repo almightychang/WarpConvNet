@@ -63,10 +63,10 @@ class PackedHashTable(PackedHashTableBase):
             raise RuntimeError("No coordinates stored. Call insert() first.")
         return self._coords[: self._num_entries]
 
-    def _prepare_insert_coords(self, coords: Tensor) -> Tensor:
+    def _prepare_insert_coords(self, coords: Tensor, check_range: bool) -> Tensor:
         assert coords.ndim == 2 and coords.shape[1] == 4
         coords = coords.contiguous().to(dtype=torch.int32, device=self._device)
-        if coords.shape[0] > 0:
+        if check_range and coords.shape[0] > 0:
             batch = coords[:, 0]
             spatial = coords[:, 1:]
             # Same four range checks as before, but one device->host round trip
@@ -139,6 +139,7 @@ class PackedHashTable(PackedHashTableBase):
         device: Union[str, torch.device] = "cuda",
         capacity: Optional[int] = None,
         use_double_hash: bool = False,
+        check_range: bool = True,
     ) -> "PackedHashTable":
         """Create a hash table from 4D coordinates."""
         target = torch.device(device)
@@ -146,7 +147,7 @@ class PackedHashTable(PackedHashTableBase):
         n = coords.shape[0]
         cap = capacity if capacity is not None else max(16, n * 2)
         obj = cls(capacity=cap, device=target, use_double_hash=use_double_hash)
-        obj.insert(coords)
+        obj.insert(coords, check_range=check_range)
         return obj
 
     def _ensure_vector_storage(self, required_capacity: int):

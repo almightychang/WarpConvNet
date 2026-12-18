@@ -33,7 +33,7 @@ class PackedHashTableBase:
     """Skeleton for packed-key hash tables.
 
     Concrete subclasses fill in the kernel-binding hooks:
-        _prepare_insert_coords(coords) -> Tensor
+        _prepare_insert_coords(coords, check_range) -> Tensor
         _prepare_search_coords(queries) -> Tensor
         _allocate_storage()
         _run_prepare()
@@ -78,7 +78,7 @@ class PackedHashTableBase:
     def key_dim(self) -> int:
         raise NotImplementedError
 
-    def _prepare_insert_coords(self, coords: Tensor) -> Tensor:
+    def _prepare_insert_coords(self, coords: Tensor, check_range: bool) -> Tensor:
         raise NotImplementedError
 
     def _prepare_search_coords(self, queries: Tensor) -> Tensor:
@@ -99,10 +99,13 @@ class PackedHashTableBase:
     def _post_insert(self, coords: Tensor) -> None:
         """Hook for subclass-specific bookkeeping after a successful insert."""
 
-    def insert(self, coords: Tensor) -> None:
-        """Insert distinct integer coordinates into the table."""
+    def insert(self, coords: Tensor, check_range: bool = True) -> None:
+        """Insert distinct integer coordinates into the table.
+
+        ``check_range=False`` skips the key-range check, for coordinates already known to be in range.
+        """
         assert coords.is_cuda, "coords must be on CUDA"
-        coords = self._prepare_insert_coords(coords)
+        coords = self._prepare_insert_coords(coords, check_range)
         num_keys = coords.shape[0]
         # Inserts probe the whole table, so they cannot fail below this bound and
         # need no device status read back.

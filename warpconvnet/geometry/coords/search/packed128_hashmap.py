@@ -84,12 +84,12 @@ class PackedHashTable128(PackedHashTableBase):
         )
         return torch.cat([coords, pad], dim=1).contiguous()
 
-    def _prepare_insert_coords(self, coords: Tensor) -> Tensor:
+    def _prepare_insert_coords(self, coords: Tensor, check_range: bool) -> Tensor:
         assert (
             coords.ndim == 2 and coords.shape[1] == self._key_dim
         ), f"Expected (N, {self._key_dim}); got {tuple(coords.shape)}"
         coords = coords.to(dtype=torch.int32, device=self._device)
-        if coords.shape[0] > 0 and _debug_hash_enabled():
+        if check_range and coords.shape[0] > 0 and _debug_hash_enabled():
             mn = coords.min().item()
             mx = coords.max().item()
             if mn < self.COORD_MIN or mx > self.COORD_MAX:

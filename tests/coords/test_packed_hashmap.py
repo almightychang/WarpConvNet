@@ -376,18 +376,17 @@ class TestCapacityEnforcementB2:
         torch.cuda.synchronize()
         assert status.item() == 1
 
-    def test_insert_does_not_sync(self, monkeypatch):
+    def test_insert_does_not_sync(self):
         """Below capacity/2 an insert cannot fail, so it reads nothing back.
 
-        The coord range check syncs by design; bypass it to isolate the insert.
+        The coord range check syncs by design; check_range=False isolates the insert.
         """
         coords = _random_unique_coords(1000, seed=3)
         ht = PackedHashTable(capacity=4096)
-        monkeypatch.setattr(ht, "_prepare_insert_coords", lambda c: c)
         torch.cuda.synchronize()
         torch.cuda.set_sync_debug_mode("error")
         try:
-            ht.insert(coords)
+            ht.insert(coords, check_range=False)
         finally:
             torch.cuda.set_sync_debug_mode("default")
         assert (ht.search(coords) == torch.arange(1000, device="cuda")).all()

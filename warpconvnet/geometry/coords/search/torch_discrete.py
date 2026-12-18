@@ -292,6 +292,13 @@ def _kernel_map_from_size(
     return result
 
 
+def coordinate_table(batch_indexed_coords: Int[Tensor, "N D_1"]) -> PackedHashTable:  # noqa: F821
+    """The hash table generate_kernel_map searches: rows of ``batch_indexed_coords``, 3D padded to 4D."""
+    if batch_indexed_coords.shape[1] == 3:
+        batch_indexed_coords = torch.nn.functional.pad(batch_indexed_coords, (0, 1), value=0)
+    return PackedHashTable.from_coords(batch_indexed_coords, device=batch_indexed_coords.device)
+
+
 @torch.compiler.disable
 @torch.no_grad()
 def generate_kernel_map(
@@ -303,6 +310,7 @@ def generate_kernel_map(
     kernel_center_offset: Optional[Tuple[int, ...]] = None,
     method: Literal["offset", "size"] = "size",
     skip_symmetric_kernel_map: bool = False,
+    in_hashtable: Optional[PackedHashTable] = None,
     **kwargs,
 ) -> IntSearchResult:
     """
@@ -313,6 +321,7 @@ def generate_kernel_map(
             'offset' pre-calculates all kernel offsets and uses a custom kernel to find matches (generally faster).
             'size' uses a specialized kernel for 4D coordinates if applicable, otherwise falls back to 'offset'.
     skip_symmetric_kernel_map: If True, skip symmetric parts of the kernel map for odd-sized kernels.
+    in_hashtable: coordinate_table(batch_indexed_in_coords) to reuse; built here when None.
     """
     target_device = batch_indexed_in_coords.device
     assert target_device == batch_indexed_out_coords.device
@@ -344,7 +353,9 @@ def generate_kernel_map(
 
     # Create hash table for the input coordinates (always 4D after padding)
     assert num_dims == 4, f"Expected 4D coords after padding, got {num_dims}D"
-    hashtable = PackedHashTable.from_coords(batch_indexed_in_coords, device=target_device)
+    hashtable = (
+        in_hashtable if in_hashtable is not None else coordinate_table(batch_indexed_in_coords)
+    )
 
     num_spatial_dims = batch_indexed_out_coords.shape[1] - 1
     assert len(in_to_out_stride_ratio) == num_spatial_dims

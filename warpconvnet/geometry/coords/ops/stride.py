@@ -20,9 +20,13 @@ def stride_coords(
     batch_indexed_coords: Int[Tensor, "N D+1"],
     stride: Tuple[int, ...],
     order: POINT_ORDERING | str = POINT_ORDERING.RANDOM,
+    check_range: bool = True,
 ) -> Tuple[Int[Tensor, "M D+1"], Int[Tensor, "B + 1"]]:  # noqa: F821
     """
     Downsample the coordinates by the stride.
+
+    Floor division keeps in-range coordinates in range, so a caller that has range-checked
+    ``batch_indexed_coords`` can pass ``check_range=False``.
     """
     num_spatial_dims = batch_indexed_coords.shape[1] - 1
     assert (
@@ -40,7 +44,7 @@ def stride_coords(
     batched_stride = int32_constant((1, *ntuple(stride, ndim=num_spatial_dims)), device)
     # discretize the coordinates by floor division
     discretized_coords = torch.floor(batch_indexed_coords / batched_stride).int()
-    unique_indices, _ = unique_hashmap(discretized_coords)
+    unique_indices, _ = unique_hashmap(discretized_coords, check_range=check_range)
     unique_coords = discretized_coords[unique_indices]
     if order == POINT_ORDERING.RANDOM:
         # sort the batch index for the offset

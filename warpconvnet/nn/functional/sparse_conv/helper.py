@@ -16,7 +16,8 @@ from warpconvnet.geometry.coords.integer import IntCoords
 from warpconvnet.geometry.coords.ops.stride import stride_coords
 from warpconvnet.geometry.coords.search.cache import IntSearchCache, IntSearchCacheKey
 from warpconvnet.geometry.coords.search.search_results import IntSearchResult
-from warpconvnet.geometry.coords.search.torch_discrete import generate_kernel_map
+from warpconvnet.geometry.coords.search.packed_hashmap import PackedHashTable
+from warpconvnet.geometry.coords.search.torch_discrete import coordinate_table, generate_kernel_map
 from warpconvnet.geometry.coords.ops.serialization import POINT_ORDERING, encode
 from warpconvnet.nn.functional.sparse_pool import sparse_reduce
 from warpconvnet.utils.device_constant import int32_constant
@@ -375,6 +376,26 @@ def spatially_sparse_conv(
     )
 
 
+def _search_cache(voxels: Voxels) -> IntSearchCache:
+    if voxels.cache is None:
+        voxels._extra_attributes["_cache"] = IntSearchCache()
+    return voxels.cache
+
+
+def _input_coordinate_table(
+    input_sparse_tensor: Voxels, batch_indexed_in_coords: Tensor
+) -> PackedHashTable:
+    """The input's hash table, built and range-checked once per coordinate set."""
+    tensor_stride = ntuple(
+        input_sparse_tensor.tensor_stride or 1, ndim=input_sparse_tensor.num_spatial_dims
+    )
+    return _search_cache(input_sparse_tensor).coordinate_table(
+        tensor_stride,
+        input_sparse_tensor.offsets,
+        lambda: coordinate_table(batch_indexed_in_coords),
+    )
+
+
 @torch.compiler.disable
 def generate_output_coords_and_kernel_map(
     input_sparse_tensor: Voxels,  # Ensure this is Voxels
@@ -435,9 +456,15 @@ def generate_output_coords_and_kernel_map(
             transposed=transposed,
         )
     elif any(s != 1 for s in stride):
+        # A stride-only kernel map searches the input table, whose build range-checks the input
+        # and so its strided copy.
+        input_checked = stride_mode == STRIDED_CONV_MODE.STRIDE_ONLY and not transposed
+        if input_checked:
+            _input_coordinate_table(input_sparse_tensor, batch_indexed_in_coords)
         batch_indexed_out_coords, out_offsets = stride_coords(
             batch_indexed_in_coords,
             stride,
+            check_range=not input_checked,
         )
     elif all(s == 1 for s in stride):
         batch_indexed_out_coords, out_offsets = (
@@ -552,6 +579,11 @@ def generate_output_coords_and_kernel_map(
             kernel_size,
             kernel_dilation,
             skip_symmetric_kernel_map=False,
+            in_hashtable=(
+                None
+                if generative
+                else _input_coordinate_table(input_sparse_tensor, batch_indexed_in_coords)
+            ),
         )
     elif stride_mode == STRIDED_CONV_MODE.REDUCE_AND_STRIDE and not generative:
         # Compute mapping from output to output since it will be reduced
@@ -577,8 +609,5 @@ def generate_output_coords_and_kernel_map(
             f"Unsupported case. stride_mode: {stride_mode}, generative: {generative}, transposed: {transposed}"
         )
 
-    if input_sparse_tensor.cache is None:
-        input_sparse_tensor._extra_attributes["_cache"] = IntSearchCache()
-
-    input_sparse_tensor.cache.put(kernel_map_cache_key, kernel_map)
+    _search_cache(input_sparse_tensor).put(kernel_map_cache_key, kernel_map)
     return batch_indexed_out_coords, out_offsets, kernel_map
