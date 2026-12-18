@@ -219,11 +219,11 @@ class PackedHashTable(PackedHashTableBase):
 
     @property
     def unique_index(self) -> Tensor:
-        """Get sorted unique indices from the hash table."""
+        """Get sorted unique indices from the hash table: the inserted row each key keeps."""
         assert self._keys is not None, "Call insert() first"
-        indices = self.search(self._coords)
-        valid_indices = indices[indices != -1]
-        return torch.unique(valid_indices)
+        kept = self.search(self.vector_keys)
+        rows = torch.arange(kept.shape[0], dtype=kept.dtype, device=kept.device)
+        return torch.nonzero(kept == rows).squeeze(1).int()
 
     def _get_coarse(self, stride: int) -> "PackedHashTable":
         """Get or build a coarse hash table at the given stride.

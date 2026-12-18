@@ -520,6 +520,16 @@ class TestUniqueIndex:
             uniq.sort().values, torch.arange(n, dtype=uniq.dtype, device=uniq.device)
         )
 
+    def test_unique_index_keeps_one_row_per_duplicated_key(self):
+        coords = _random_unique_coords(1000, seed=15)
+        repeated = torch.cat([coords, coords[::3], coords[::7]])
+        uniq = PackedHashTable.from_coords(repeated).unique_index
+        assert uniq.dtype == torch.int32
+        assert torch.equal(uniq, uniq.sort().values)
+        kept = repeated[uniq.long()]
+        assert kept.shape[0] == coords.shape[0]
+        assert torch.equal(kept.unique(dim=0), coords.unique(dim=0))
+
 
 # ---------------------------------------------------------------------------
 # Generic hash table (_C bindings only — no Python wrapper in warpconvnet)
