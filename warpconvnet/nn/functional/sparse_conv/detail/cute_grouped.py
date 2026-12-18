@@ -53,27 +53,28 @@ def _get_cached_AB_geometry(
         kernel_map._grouped_params_cache[cache_key] = None
         return None
 
-    group_sizes = (offsets_cpu[group_indices + 1] - offsets_cpu[group_indices]).to(
-        dtype=torch.int32, device=device
-    )
-    map_offsets = torch.cat(
+    # Everything below derives from CPU-resident `offsets_cpu`, so build it on
+    # the host and ship the int32 arrays in one copy. Computing the cumsum
+    # on-device and then reading `int(tile_offsets[-1])` back was a real D2H
+    # sync for a value the host already has all the inputs for.
+    num_groups = len(group_indices)
+    _sizes_cpu = offsets_cpu[group_indices + 1] - offsets_cpu[group_indices]
+    _map_offsets_cpu = torch.cat(
         [
             offsets_cpu[group_indices],
             offsets_cpu[group_indices[-1] + 1 : group_indices[-1] + 2],
         ]
-    ).to(dtype=torch.int32, device=device)
-
-    # m_tiles / tile_offsets are derived from CPU-resident `offsets_cpu`, so
-    # build them on the host and ship the finished tensor once. Computing the
-    # cumsum on-device and then reading `int(tile_offsets[-1])` back was a real
-    # D2H sync (the only one in this function) for a value the host already
-    # has all the inputs for.
-    _sizes_cpu = offsets_cpu[group_indices + 1] - offsets_cpu[group_indices]
+    )
     _m_tiles_cpu = (_sizes_cpu.to(torch.int64) + tile_m - 1) // tile_m
-    _tile_offsets_cpu = torch.zeros(len(group_indices) + 1, dtype=torch.int64)
+    _tile_offsets_cpu = torch.zeros(num_groups + 1, dtype=torch.int64)
     torch.cumsum(_m_tiles_cpu, dim=0, out=_tile_offsets_cpu[1:])
     total_m_tiles = int(_tile_offsets_cpu[-1])
-    tile_offsets = _tile_offsets_cpu.to(dtype=torch.int32, device=device)
+    packed = torch.cat(
+        [_sizes_cpu.to(torch.int64), _map_offsets_cpu.to(torch.int64), _tile_offsets_cpu]
+    ).to(dtype=torch.int32, device=device)
+    group_sizes, map_offsets, tile_offsets = packed.split(
+        [num_groups, num_groups + 1, num_groups + 1]
+    )
 
     group_indices_dev = group_indices.to(dtype=torch.int64, device=device)
 
