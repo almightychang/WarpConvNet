@@ -265,18 +265,18 @@ def _kernel_map_from_size(
         threads_per_block_y,
     )
 
-    counts = torch.zeros(num_offsets, dtype=torch.int32, device=target_device)
+    # One zero fill for the offsets, whose tail gathers the counts, and the scatter counters.
+    zeroed = torch.zeros(2 * num_offsets + 1, dtype=torch.int32, device=target_device)
+    offsets, scatter_counters = zeroed[: num_offsets + 1], zeroed[num_offsets + 1 :]
+    counts = offsets[1:]
     _C.cuhash.postprocess_count(found_in_coord_index, counts, num_offsets, num_query_coords)
-
-    offsets = torch.zeros(num_offsets + 1, dtype=torch.int32, device=target_device)
-    torch.cumsum(counts, dim=0, out=offsets[1:])
+    counts.cumsum_(dim=0)
     num_total_maps = offsets[-1].item()
 
     in_maps = torch.empty(num_total_maps, dtype=torch.int32, device=target_device)
     out_maps = torch.empty(num_total_maps, dtype=torch.int32, device=target_device)
 
     if num_total_maps > 0:
-        scatter_counters = torch.zeros(num_offsets, dtype=torch.int32, device=target_device)
         _C.cuhash.postprocess_scatter(
             found_in_coord_index,
             offsets,
