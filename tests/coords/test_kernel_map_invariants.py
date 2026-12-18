@@ -20,12 +20,15 @@ all inserted keys map to correct indices, and coord-out-of-bounds coordinates
 never produce false hits.
 """
 
+import warnings
+
 import pytest
 import torch
 
 from warpconvnet.geometry.coords.ops.batch_index import batch_indexed_coordinates
 from warpconvnet.geometry.coords.ops.stride import stride_coords
 from warpconvnet.geometry.coords.search.packed_hashmap import PackedHashTable
+from warpconvnet.geometry.coords.search.search_results import IntSearchResult
 from warpconvnet.geometry.coords.search.torch_discrete import (
     generate_kernel_map,
     kernel_offsets_from_size,
@@ -275,3 +278,20 @@ class TestKernelMapCoverage:
         assert (
             not extra
         ), f"stride-2 kernel map has {len(extra)} spurious pairs; first: {next(iter(extra))}"
+
+
+def test_int_search_result_reads_device_offsets_once():
+    """The size check reads the host copy of offsets, not the device tensor again."""
+    offsets = torch.tensor([0, 2, 5], dtype=torch.int32, device="cuda")
+    maps = torch.arange(5, dtype=torch.int32, device="cuda")
+    torch.cuda.synchronize()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            result = IntSearchResult(maps, maps, offsets)
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+    syncs = [w for w in caught if "called a synchronizing CUDA operation" in str(w.message)]
+    assert len(syncs) == 1
+    assert result.offsets.tolist() == [0, 2, 5]

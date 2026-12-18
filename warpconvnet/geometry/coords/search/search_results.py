@@ -70,10 +70,10 @@ class IntSearchResult:
         offsets: Int[Tensor, "K + 1"],  # noqa: F821
         identity_map_index: Optional[int] = None,
     ):
-        assert len(in_maps) == len(out_maps) == offsets[-1].item()
         self.in_maps = in_maps
         self.out_maps = out_maps
         self.offsets = offsets.cpu()
+        assert len(in_maps) == len(out_maps) == self.offsets[-1].item()
         self.identity_map_index = identity_map_index
         # Lazy-computed mask data for fused implicit GEMM kernels.
         # Built on first use, then reused for all subsequent calls.

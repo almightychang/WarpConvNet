@@ -85,7 +85,7 @@ def test_overflow_raises():
     coords = torch.zeros((n, 7), dtype=torch.int32, device="cuda")
     coords[:, 0] = torch.arange(n, dtype=torch.int32)
     ht = PackedHashTable128(capacity=4)
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match=r"capacity/2"):
         ht.insert(coords)
 
 

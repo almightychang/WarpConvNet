@@ -23,7 +23,7 @@ void launch_packed_insert(torch::Tensor keys,
                           int num_keys,
                           int capacity,
                           bool use_double_hash,
-                          torch::Tensor status_tensor);
+                          std::optional<torch::Tensor> status_tensor);
 void launch_packed_search(torch::Tensor keys,
                           torch::Tensor values,
                           torch::Tensor search_coords,
@@ -190,7 +190,7 @@ void launch_packed128_insert_d7c17(torch::Tensor keys,
                                    torch::Tensor coords,
                                    int num_keys,
                                    int capacity,
-                                   torch::Tensor status_tensor);
+                                   std::optional<torch::Tensor> status_tensor);
 void launch_packed128_search_d7c17(torch::Tensor keys,
                                    torch::Tensor vals,
                                    torch::Tensor search_coords,
@@ -254,7 +254,7 @@ void register_cuhash(pybind11::module_ &m) {
           py::arg("num_keys"),
           py::arg("capacity"),
           py::arg("use_double_hash") = false,
-          py::arg("status_tensor"));
+          py::arg("status_tensor") = py::none());
   mod.def("packed_search",
           &cuhash::launch_packed_search,
           py::arg("keys"),
@@ -505,7 +505,7 @@ void register_cuhash(pybind11::module_ &m) {
           py::arg("coords"),
           py::arg("num_keys"),
           py::arg("capacity"),
-          py::arg("status_tensor"));
+          py::arg("status_tensor") = py::none());
   mod.def("packed128_search_d7c17",
           &cuhash::packed128::launch_packed128_search_d7c17,
           py::arg("keys"),

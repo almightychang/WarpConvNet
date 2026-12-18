@@ -37,7 +37,7 @@ class PackedHashTableBase:
         _prepare_search_coords(queries) -> Tensor
         _allocate_storage()
         _run_prepare()
-        _run_insert(coords, num_keys, status_tensor)
+        _run_insert(coords, num_keys)
         _run_search(queries, results, num_search, **kwargs)
         _post_insert(coords)              # optional, default no-op
 
@@ -90,7 +90,7 @@ class PackedHashTableBase:
     def _run_prepare(self) -> None:
         raise NotImplementedError
 
-    def _run_insert(self, coords: Tensor, num_keys: int, status_tensor: Tensor) -> None:
+    def _run_insert(self, coords: Tensor, num_keys: int) -> None:
         raise NotImplementedError
 
     def _run_search(self, queries: Tensor, results: Tensor, num_search: int, **kwargs) -> None:
@@ -104,20 +104,14 @@ class PackedHashTableBase:
         assert coords.is_cuda, "coords must be on CUDA"
         coords = self._prepare_insert_coords(coords)
         num_keys = coords.shape[0]
-        assert (
-            num_keys <= self._capacity // 2
-        ), f"num_keys={num_keys} exceeds capacity/2={self._capacity // 2}"
+        # Inserts probe the whole table, so they cannot fail below this bound and
+        # need no device status read back.
+        if num_keys > self._capacity // 2:
+            raise ValueError(f"num_keys={num_keys} exceeds capacity/2={self._capacity // 2}")
 
         self._allocate_storage()
         self._run_prepare()
-        status = torch.zeros(1, dtype=torch.int32, device=self._device)
-        self._run_insert(coords, num_keys, status)
-        if int(status.item()) != 0:
-            raise RuntimeError(
-                f"{type(self).__name__}.insert failed: hash table is full "
-                f"(num_keys={num_keys}, capacity={self._capacity}). "
-                f"Increase capacity or reduce load factor."
-            )
+        self._run_insert(coords, num_keys)
         self._num_entries = num_keys
         self._post_insert(coords)
 

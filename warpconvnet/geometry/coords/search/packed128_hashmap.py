@@ -113,14 +113,13 @@ class PackedHashTable128(PackedHashTableBase):
     def _run_prepare(self) -> None:
         _C.cuhash.packed128_prepare(self._keys, self._values, self._capacity)
 
-    def _run_insert(self, coords: Tensor, num_keys: int, status_tensor: Tensor) -> None:
+    def _run_insert(self, coords: Tensor, num_keys: int) -> None:
         _C.cuhash.packed128_insert_d7c17(
             self._keys,
             self._values,
             coords,
             num_keys,
             self._capacity,
-            status_tensor,
         )
 
     def _run_search(self, queries: Tensor, results: Tensor, num_search: int, **kwargs) -> None:

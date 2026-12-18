@@ -77,7 +77,7 @@ void launch_packed128_insert_d7c17(torch::Tensor keys,
                                    torch::Tensor coords,
                                    int num_keys,
                                    int capacity,
-                                   torch::Tensor status_tensor) {
+                                   std::optional<torch::Tensor> status_tensor) {
   CUHASH_NVTX_SCOPE("launch_packed128_insert_d7c17");
   if (num_keys == 0) return;
   auto stream = at::cuda::getCurrentCUDAStream();
@@ -89,7 +89,7 @@ void launch_packed128_insert_d7c17(torch::Tensor keys,
       coords.data_ptr<int32_t>(),
       num_keys,
       mask,
-      status_tensor.data_ptr<int32_t>());
+      status_tensor ? status_tensor->data_ptr<int32_t>() : nullptr);
   CUHASH_CHECK_CUDA_LAUNCH();
 }
 

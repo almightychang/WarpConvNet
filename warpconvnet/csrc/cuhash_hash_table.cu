@@ -191,13 +191,13 @@ void launch_packed_insert(torch::Tensor keys,
                           int num_keys,
                           int capacity,
                           bool use_double_hash,
-                          torch::Tensor status_tensor) {
+                          std::optional<torch::Tensor> status_tensor) {
   CUHASH_NVTX_SCOPE("launch_packed_insert");
   if (num_keys == 0) return;
   auto stream = at::cuda::getCurrentCUDAStream();
   int blocks = (num_keys + kBlockSize - 1) / kBlockSize;
   uint32_t mask = static_cast<uint32_t>(capacity - 1);
-  int *status_ptr = status_tensor.data_ptr<int>();
+  int *status_ptr = status_tensor ? status_tensor->data_ptr<int>() : nullptr;
   if (use_double_hash) {
     packed_insert_double_kernel<<<blocks, kBlockSize, 0, stream>>>(
         reinterpret_cast<uint64_t *>(keys.data_ptr<int64_t>()),

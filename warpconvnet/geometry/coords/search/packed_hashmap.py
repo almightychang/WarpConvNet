@@ -99,7 +99,7 @@ class PackedHashTable(PackedHashTableBase):
     def _run_prepare(self) -> None:
         _C.cuhash.packed_prepare(self._keys, self._values, self._capacity)
 
-    def _run_insert(self, coords: Tensor, num_keys: int, status_tensor: Tensor) -> None:
+    def _run_insert(self, coords: Tensor, num_keys: int) -> None:
         _C.cuhash.packed_insert(
             self._keys,
             self._values,
@@ -107,7 +107,6 @@ class PackedHashTable(PackedHashTableBase):
             num_keys,
             self._capacity,
             self._use_double_hash,
-            status_tensor,
         )
 
     def _run_search(

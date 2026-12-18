@@ -129,8 +129,9 @@ ht.insert(coords)
 ```
 
 Capacity is rounded up to the next power of two. `insert()` raises
-`ValueError` on out-of-range batch/spatial values and `RuntimeError` if
-the table fills during insertion.
+`ValueError` on out-of-range batch/spatial values and when more than
+`capacity / 2` keys are inserted. Below that bound an insert cannot fail,
+because every probe sequence visits the whole table.
 
 ### Searching
 

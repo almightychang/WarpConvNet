@@ -340,13 +340,13 @@ class TestCoordinateRangeB3:
 
 
 class TestCapacityEnforcementB2:
-    def test_python_assert_at_half_capacity(self):
+    def test_python_check_at_half_capacity(self):
         """Python layer refuses num_keys > capacity/2 before any CUDA launch."""
         ht = PackedHashTable(capacity=16)
         # 9 unique coords > 16 // 2 = 8.
         coords = torch.zeros((9, 4), dtype=torch.int32, device="cuda")
         coords[:, 1] = torch.arange(9, dtype=torch.int32)
-        with pytest.raises(AssertionError, match=r"capacity/2"):
+        with pytest.raises(ValueError, match=r"capacity/2"):
             ht.insert(coords)
 
     def test_cuda_status_flag_on_overflow(self):
@@ -376,51 +376,21 @@ class TestCapacityEnforcementB2:
         torch.cuda.synchronize()
         assert status.item() == 1
 
-    def test_python_runtime_error_on_overflow(self):
-        """The Python wrapper must translate a nonzero status into RuntimeError.
+    def test_insert_does_not_sync(self, monkeypatch):
+        """Below capacity/2 an insert cannot fail, so it reads nothing back.
 
-        We monkey-patch the assert check by directly invoking insert on a
-        capacity that would technically satisfy num_keys <= capacity/2 but
-        still force overflow via extreme hash collisions. Achieving hash-probe
-        overflow deterministically at a legal load factor is hard in practice;
-        the CUDA-level overflow above already exercises the path. Here we
-        confirm the Python wrapper propagates a forced status nonzero.
-
-        We do that by pre-building a full table, then calling insert again on
-        a PackedHashTable instance whose _capacity is small enough that the
-        second insert would overflow but num_keys is still <= capacity/2.
-        The simplest deterministic way is to subclass and bypass the assert.
+        The coord range check syncs by design; bypass it to isolate the insert.
         """
-
-        class NoAssertHT(PackedHashTable):
-            def insert(self, coords):  # type: ignore[override]
-                coords = coords.contiguous().to(dtype=torch.int32, device=self._device)
-                num_keys = coords.shape[0]
-                self._keys = torch.empty(self._capacity, dtype=torch.int64, device=self._device)
-                self._values = torch.empty(self._capacity, dtype=torch.int32, device=self._device)
-                _C.cuhash.packed_prepare(self._keys, self._values, self._capacity)
-                status = torch.zeros(1, dtype=torch.int32, device=self._device)
-                _C.cuhash.packed_insert(
-                    self._keys,
-                    self._values,
-                    coords,
-                    num_keys,
-                    self._capacity,
-                    self._use_double_hash,
-                    status,
-                )
-                if int(status.item()) != 0:
-                    raise RuntimeError("hash table is full")
-                self._num_entries = num_keys
-                self._coords = coords
-
-        cap = 16
-        ht = NoAssertHT(capacity=cap)
-        # 20 unique coords overflow the 16-slot table.
-        coords = torch.zeros((20, 4), dtype=torch.int32, device="cuda")
-        coords[:, 1] = torch.arange(20, dtype=torch.int32)
-        with pytest.raises(RuntimeError, match=r"full"):
+        coords = _random_unique_coords(1000, seed=3)
+        ht = PackedHashTable(capacity=4096)
+        monkeypatch.setattr(ht, "_prepare_insert_coords", lambda c: c)
+        torch.cuda.synchronize()
+        torch.cuda.set_sync_debug_mode("error")
+        try:
             ht.insert(coords)
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+        assert (ht.search(coords) == torch.arange(1000, device="cuda")).all()
 
 
 # ---------------------------------------------------------------------------
