@@ -204,7 +204,7 @@ def _build_mask_and_argsort(
     semantic-preserving — both yield valid permutations of [0, N).
     """
     mask_words = _dispatched_mask_words(K)
-    pair_mask = torch.zeros(N * mask_words, dtype=torch.int32, device=device)
+    pair_mask = torch.empty(N * mask_words, dtype=torch.int32, device=device)
     _C.gemm.build_pair_mask_cuda(pair_table, pair_mask, K, mask_words)
 
     strategy: _MaskSortStrategy = (

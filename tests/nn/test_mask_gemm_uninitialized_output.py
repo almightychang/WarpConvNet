@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""mask_gemm fwd allocates its output uninitialized, so every tile must write every output row."""
+"""mask_gemm fwd allocates its output and pair mask uninitialized, so every tile must write every row."""
 
 import contextlib
 
@@ -22,13 +22,15 @@ _FWD_TILES = sorted({entry[1]["tile_id"] for entry in _AB_MASK_GEMM})
 
 
 @contextlib.contextmanager
-def nan_filled_empty():
-    """torch.empty that hands out NaN-filled floating tensors, as reused memory might be."""
+def garbage_filled_empty():
+    """torch.empty that hands out NaN- or -1-filled tensors, as reused memory might be."""
     empty = torch.empty
 
     def poisoned(*args, **kwargs):
         tensor = empty(*args, **kwargs)
-        return tensor.fill_(float("nan")) if tensor.is_floating_point() else tensor
+        if tensor.dtype == torch.bool:
+            return tensor
+        return tensor.fill_(float("nan") if tensor.is_floating_point() else -1)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(torch, "empty", poisoned)
@@ -63,7 +65,7 @@ def test_fwd_writes_every_output_row(tile_id, kernel_size, stride, isolated_outp
     weight = torch.randn(K, 64, 64, device="cuda", dtype=torch.half)
     reference = _explicit_gemm_forward_logic(features, weight, kmap, num_out, torch.half)
 
-    with nan_filled_empty():
+    with garbage_filled_empty():
         try:
             output = _execute_forward(
                 "mask_gemm",
