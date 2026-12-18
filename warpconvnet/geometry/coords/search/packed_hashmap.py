@@ -67,15 +67,11 @@ class PackedHashTable(PackedHashTableBase):
         assert coords.ndim == 2 and coords.shape[1] == 4
         coords = coords.contiguous().to(dtype=torch.int32, device=self._device)
         if check_range and coords.shape[0] > 0:
-            batch = coords[:, 0]
-            spatial = coords[:, 1:]
-            # Same four range checks as before, but one device->host round trip
-            # instead of four: every `.item()` blocks on the stream, and these
-            # were 0.108 ms of the 0.201 ms per-cold-build sync budget measured
-            # at N=14000 on a B200.
-            batch_min, batch_max, spatial_min, spatial_max = torch.stack(
-                (batch.min(), batch.max(), spatial.min(), spatial.max())
-            ).tolist()
+            # One column-wise reduction and one device->host round trip: every read
+            # back blocks on the stream.
+            column_min, column_max = torch.stack(torch.aminmax(coords, dim=0)).tolist()
+            batch_min, batch_max = column_min[0], column_max[0]
+            spatial_min, spatial_max = min(column_min[1:]), max(column_max[1:])
             if batch_min < 0 or batch_max > self.BATCH_MAX:
                 raise ValueError(
                     f"Batch index out of range [0, {self.BATCH_MAX}]: "
