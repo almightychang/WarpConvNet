@@ -138,7 +138,7 @@ def _build_pair_table(
     pair_table.fill_(-1)
     L = kernel_map.in_maps.shape[0]
     if L > 0 and hasattr(_C.gemm, "csr_to_pair_table_cuda"):
-        offsets_gpu = kernel_map.offsets.to(device=device, dtype=torch.int32)
+        offsets_gpu = kernel_map.device_offsets(device).int()
         _C.gemm.csr_to_pair_table_cuda(
             kernel_map.in_maps.int(),
             kernel_map.out_maps.int(),

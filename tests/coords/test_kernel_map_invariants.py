@@ -295,3 +295,26 @@ def test_int_search_result_reads_device_offsets_once():
     syncs = [w for w in caught if "called a synchronizing CUDA operation" in str(w.message)]
     assert len(syncs) == 1
     assert result.offsets.tolist() == [0, 2, 5]
+
+
+def test_swapped_kernel_map_builds_its_pair_table_without_sync():
+    """A transposed conv's swapped map reuses the device offsets its source was built with."""
+    from warpconvnet.nn.functional.sparse_conv.detail.mask_gemm import _build_pair_table
+
+    voxels = _scannet_like_voxels(n_per_batch=2000, batch_size=2, coord_range=64)
+    in_coords = batch_indexed_coordinates(voxels.coordinate_tensor, voxels.offsets)
+    out_coords, _ = stride_coords(in_coords, (2, 2, 2))
+    kmap = generate_kernel_map(in_coords, out_coords, (2, 2, 2), (2, 2, 2))
+    swapped = kmap.swapped()
+    assert swapped.in_maps is kmap.out_maps and swapped.out_maps is kmap.in_maps
+    assert torch.equal(swapped.offsets, kmap.offsets)
+
+    torch.cuda.synchronize()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        pair_table = _build_pair_table(swapped, in_coords.shape[0], in_coords.device)
+    finally:
+        torch.cuda.set_sync_debug_mode("default")
+    for k in range(len(kmap)):
+        coarse_rows, fine_rows = swapped[k]
+        assert torch.equal(pair_table[k * in_coords.shape[0] + fine_rows.long()], coarse_rows)

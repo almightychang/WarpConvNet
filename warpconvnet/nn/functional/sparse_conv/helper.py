@@ -532,13 +532,7 @@ def generate_output_coords_and_kernel_map(
                 if kernel_map_non_transposed is not None:
                     break
         if kernel_map_non_transposed is not None:
-            # Swap in and out maps for transposed kernel map
-            kernel_map = IntSearchResult(
-                in_maps=kernel_map_non_transposed.out_maps,
-                out_maps=kernel_map_non_transposed.in_maps,
-                offsets=kernel_map_non_transposed.offsets,
-            )
-            return batch_indexed_out_coords, out_offsets, kernel_map
+            return batch_indexed_out_coords, out_offsets, kernel_map_non_transposed.swapped()
 
         # Swap in and out maps for transposed kernel map generation and swap it back
         kernel_map = generate_kernel_map(
@@ -548,12 +542,7 @@ def generate_output_coords_and_kernel_map(
             kernel_size,
             kernel_dilation,
             skip_symmetric_kernel_map=False,
-        )
-        kernel_map = IntSearchResult(
-            in_maps=kernel_map.out_maps,
-            out_maps=kernel_map.in_maps,
-            offsets=kernel_map.offsets,
-        )
+        ).swapped()
     elif transposed and generative:
         # Transposed generative convolution: expand input coords to get output coords,
         # then generate kernel map with swapped in/out (transposed semantics).
@@ -565,12 +554,7 @@ def generate_output_coords_and_kernel_map(
             kernel_size,
             kernel_dilation,
             skip_symmetric_kernel_map=False,
-        )
-        kernel_map = IntSearchResult(
-            in_maps=kernel_map.out_maps,
-            out_maps=kernel_map.in_maps,
-            offsets=kernel_map.offsets,
-        )
+        ).swapped()
     elif stride_mode == STRIDED_CONV_MODE.STRIDE_ONLY:
         kernel_map = generate_kernel_map(
             batch_indexed_in_coords,
