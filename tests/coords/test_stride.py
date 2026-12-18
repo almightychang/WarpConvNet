@@ -37,3 +37,20 @@ def test_stride_coords(setup_voxels):
     # Test output properties
     assert output_coords.shape[0] < batch_indexed_coords.shape[0]
     assert offsets.shape == (voxels.batch_size + 1,)
+
+
+def test_stride_coords_matches_floor_division_per_batch():
+    torch.manual_seed(1)
+    coords = [torch.randint(-50, 50, (n, 3), dtype=torch.int32) for n in (3000, 1, 2000)]
+    bcoords = batch_indexed_coordinates(
+        torch.cat(coords).cuda(), torch.tensor([0, 3000, 3001, 5001])
+    )
+
+    out, offsets = stride_coords(bcoords, stride=(2, 3, 4))
+
+    assert torch.equal(out[:, 0], out[:, 0].sort().values)
+    assert offsets.tolist() == [0, *torch.bincount(out[:, 0].cpu()).cumsum(0).tolist()]
+    divisor = torch.tensor([2, 3, 4], dtype=torch.int32)
+    for b, c in enumerate(coords):
+        expected = torch.div(c, divisor, rounding_mode="floor").unique(dim=0)
+        assert torch.equal(out[offsets[b] : offsets[b + 1], 1:].cpu().unique(dim=0), expected)
