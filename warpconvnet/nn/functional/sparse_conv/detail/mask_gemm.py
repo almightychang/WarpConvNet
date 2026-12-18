@@ -718,9 +718,11 @@ def _mask_gemm_forward_logic(
     _require_launchable("forward", tile_id, _METADATA_ABSENT_FWD_LAUNCH_IDS)
     out_dtype = torch.float32 if use_f32_out_tile else _in.dtype
 
-    # Single launch handles groups=1 and groups>1 via grid.z
+    # Single launch handles groups=1 and groups>1 via grid.z. The kernel writes every output row,
+    # rows without neighbors included, except when it has no input channels to read.
     C_out_total = C_out_g * groups
-    output = torch.zeros((num_out_coords, C_out_total), dtype=out_dtype, device=in_features.device)
+    allocate = torch.empty if C_in_g > 0 else torch.zeros
+    output = allocate((num_out_coords, C_out_total), dtype=out_dtype, device=in_features.device)
     status = _C.mask_gemm.fwd(
         _in,
         _w,
