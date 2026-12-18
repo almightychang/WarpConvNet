@@ -248,3 +248,18 @@ def test_cute_grouped_warm_calls_do_not_sync():
         step()
     finally:
         torch.cuda.set_sync_debug_mode("default")
+
+
+def test_cute_grouped_first_forward_does_not_sync():
+    """Building a kernel map's grouped geometry, done once per map, ships it without a sync."""
+    feats, weight, kmap, N_actual = _make_test_data(500, 64, 64)
+    ref = _cute_grouped_forward_logic(feats, weight, kmap, N_actual)
+    kmap._grouped_params_cache.clear()
+
+    torch.cuda.synchronize()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        out = _cute_grouped_forward_logic(feats, weight, kmap, N_actual)
+    finally:
+        torch.cuda.set_sync_debug_mode("default")
+    torch.testing.assert_close(out, ref, atol=0.01, rtol=0.01)

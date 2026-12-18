@@ -54,7 +54,7 @@ def _get_cached_AB_geometry(
         return None
 
     # Everything below derives from CPU-resident `offsets_cpu`, so build it on
-    # the host and ship the int32 arrays in one copy. Computing the cumsum
+    # the host and ship it in one copy. Computing the cumsum
     # on-device and then reading `int(tile_offsets[-1])` back was a real D2H
     # sync for a value the host already has all the inputs for.
     num_groups = len(group_indices)
@@ -70,13 +70,19 @@ def _get_cached_AB_geometry(
     torch.cumsum(_m_tiles_cpu, dim=0, out=_tile_offsets_cpu[1:])
     total_m_tiles = int(_tile_offsets_cpu[-1])
     packed = torch.cat(
-        [_sizes_cpu.to(torch.int64), _map_offsets_cpu.to(torch.int64), _tile_offsets_cpu]
-    ).to(dtype=torch.int32, device=device)
-    group_sizes, map_offsets, tile_offsets = packed.split(
-        [num_groups, num_groups + 1, num_groups + 1]
+        [
+            group_indices.to(torch.int64),
+            _sizes_cpu.to(torch.int64),
+            _map_offsets_cpu.to(torch.int64),
+            _tile_offsets_cpu,
+        ]
     )
-
-    group_indices_dev = group_indices.to(dtype=torch.int64, device=device)
+    # From pinned memory the copy is asynchronous: the host does not wait for the stream.
+    packed = packed.pin_memory().to(device=device, non_blocking=True)
+    group_indices_dev = packed[:num_groups]
+    group_sizes, map_offsets, tile_offsets = (
+        packed[num_groups:].int().split([num_groups, num_groups + 1, num_groups + 1])
+    )
 
     result = (
         group_indices_dev,
