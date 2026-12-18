@@ -199,10 +199,13 @@ def offsets_from_batch_index(
         batch_index: 1D tensor of batch indices.
         num_batches: Total number of batches. If provided, ensures the returned
             offsets have exactly num_batches + 1 elements, even when trailing
-            batches are empty.
+            batches are empty, and counts without reading the largest index back.
     """
-    minlength = num_batches if num_batches is not None else 0
-    counts = torch.bincount(batch_index, minlength=minlength)
+    if num_batches is None:
+        counts = torch.bincount(batch_index)
+    else:
+        counts = torch.zeros(num_batches, dtype=torch.int64, device=batch_index.device)
+        counts.index_add_(0, batch_index.long(), torch.ones_like(batch_index, dtype=torch.int64))
     counts = counts.cpu()
     # Get the offsets by cumsum
     offsets = torch.cat(

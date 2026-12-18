@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Literal, Tuple
+from typing import Literal, Optional, Tuple
 from jaxtyping import Int
 
 import torch
@@ -21,12 +21,14 @@ def stride_coords(
     stride: Tuple[int, ...],
     order: POINT_ORDERING | str = POINT_ORDERING.RANDOM,
     check_range: bool = True,
+    num_batches: Optional[int] = None,
 ) -> Tuple[Int[Tensor, "M D+1"], Int[Tensor, "B + 1"]]:  # noqa: F821
     """
     Downsample batch-sorted coordinates by the stride.
 
     Floor division keeps in-range coordinates in range, so a caller that has range-checked
-    ``batch_indexed_coords`` can pass ``check_range=False``.
+    ``batch_indexed_coords`` can pass ``check_range=False``. Passing ``num_batches`` spares a
+    device-to-host read of the largest batch index.
     """
     num_spatial_dims = batch_indexed_coords.shape[1] - 1
     assert (
@@ -36,7 +38,7 @@ def stride_coords(
     if all(s == 1 for s in stride):
         # Assume that the batch index is already sorted
         return batch_indexed_coords, offsets_from_batch_index(
-            batch_indexed_coords[:, 0]
+            batch_indexed_coords[:, 0], num_batches
         )
 
     device = batch_indexed_coords.device
@@ -49,5 +51,5 @@ def stride_coords(
         code_result = encode(unique_coords, order=order, return_perm=True)
         unique_coords = unique_coords[code_result.perm]
 
-    out_offsets = offsets_from_batch_index(unique_coords[:, 0])
+    out_offsets = offsets_from_batch_index(unique_coords[:, 0], num_batches)
     return unique_coords, out_offsets

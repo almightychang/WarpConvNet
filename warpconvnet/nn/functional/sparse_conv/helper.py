@@ -122,6 +122,7 @@ def _apply_generative_policy(
     strided_batch_indexed_coords, strided_offsets = stride_coords(
         batch_indexed_in_coords,
         stride,
+        num_batches=input_sparse_tensor.batch_size,
     )
     strided_coords = _intcoords_from_batch_indexed(
         input_coords,
@@ -465,6 +466,7 @@ def generate_output_coords_and_kernel_map(
             batch_indexed_in_coords,
             stride,
             check_range=not input_checked,
+            num_batches=input_sparse_tensor.batch_size,
         )
     elif all(s == 1 for s in stride):
         batch_indexed_out_coords, out_offsets = (

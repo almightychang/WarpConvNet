@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import warnings
+
 import pytest
 import torch
 
@@ -88,3 +90,20 @@ def test_batch_index_from_indices(setup_points):
 
     pred_batch_index = batch_index_from_indices(indices, offsets, device=device)
     assert torch.allclose(sel_batch_index, pred_batch_index.to(sel_batch_index))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_offsets_from_batch_index_with_known_batch_count_reads_back_once():
+    batch_index = torch.tensor([0, 0, 1, 1, 1, 3], dtype=torch.int32, device="cuda")
+    torch.cuda.synchronize()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            offsets = offsets_from_batch_index(batch_index, num_batches=5)
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+    syncs = [w for w in caught if "called a synchronizing CUDA operation" in str(w.message)]
+    assert len(syncs) == 1
+    assert offsets.tolist() == [0, 2, 5, 5, 6, 6]
+    assert offsets_from_batch_index(batch_index).tolist() == [0, 2, 5, 5, 6]

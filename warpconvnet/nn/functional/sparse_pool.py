@@ -48,7 +48,7 @@ def sparse_reduce(
 
     batch_indexed_in_coords = voxels.batch_indexed_coordinates
     batch_indexed_out_coords, output_offsets = stride_coords(
-        batch_indexed_in_coords, stride, order=order
+        batch_indexed_in_coords, stride, order=order, num_batches=voxels.batch_size
     )
     from warpconvnet.nn.functional.sparse_conv import STRIDED_CONV_MODE
 
