@@ -15,6 +15,7 @@ from torch import Tensor
 import warpconvnet._C as _C
 from warpconvnet.geometry.coords.search.packed_hashmap import PackedHashTable
 from warpconvnet.geometry.coords.search.search_results import IntSearchResult
+from warpconvnet.utils.device_constant import int32_constant
 from warpconvnet.utils.ntuple import ntuple
 
 logger = logging.getLogger(__name__)
@@ -219,7 +220,7 @@ def _kernel_map_from_size(
         if identity_map_index is not None:
             assert identity_map_index == num_offsets
 
-    kernel_size_tensor = torch.tensor(kernel_sizes, dtype=torch.int32, device=target_device)
+    kernel_size_tensor = int32_constant(kernel_sizes, target_device)
     query_coords = batched_query_coords.contiguous()
     capacity = hashtable.capacity
     keys = hashtable.keys_tensor
@@ -350,10 +351,8 @@ def generate_kernel_map(
 
     # Apply stride ratio to output coordinates
     if not all(s == 1 for s in in_to_out_stride_ratio):
-        stride_tensor = torch.tensor(
-            [1] + list(ntuple(in_to_out_stride_ratio, ndim=num_spatial_dims)),
-            dtype=torch.int32,
-            device=target_device,
+        stride_tensor = int32_constant(
+            (1, *ntuple(in_to_out_stride_ratio, ndim=num_spatial_dims)), target_device
         )
         # Ensure broadcasting works: coords [M, D+1], stride [D+1]
         strided_out_coords = batch_indexed_out_coords * stride_tensor

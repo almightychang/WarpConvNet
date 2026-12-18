@@ -9,6 +9,7 @@ from torch import Tensor
 
 from warpconvnet.geometry.coords.ops.batch_index import offsets_from_batch_index
 from warpconvnet.geometry.coords.ops.serialization import POINT_ORDERING, encode
+from warpconvnet.utils.device_constant import int32_constant
 from warpconvnet.utils.ntuple import ntuple
 from warpconvnet.utils.ravel import ravel_multi_index_auto_shape
 from warpconvnet.utils.unique import unique_hashmap, unique_inverse
@@ -36,9 +37,7 @@ def stride_coords(
 
     # convert to wp array
     device = batch_indexed_coords.device
-    batched_stride = torch.tensor(
-        [1, *ntuple(stride, ndim=num_spatial_dims)], dtype=torch.int32, device=device
-    )
+    batched_stride = int32_constant((1, *ntuple(stride, ndim=num_spatial_dims)), device)
     # discretize the coordinates by floor division
     discretized_coords = torch.floor(batch_indexed_coords / batched_stride).int()
     unique_indices, _ = unique_hashmap(discretized_coords)

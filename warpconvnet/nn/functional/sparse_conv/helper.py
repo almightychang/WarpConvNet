@@ -19,6 +19,7 @@ from warpconvnet.geometry.coords.search.search_results import IntSearchResult
 from warpconvnet.geometry.coords.search.torch_discrete import generate_kernel_map
 from warpconvnet.geometry.coords.ops.serialization import POINT_ORDERING, encode
 from warpconvnet.nn.functional.sparse_pool import sparse_reduce
+from warpconvnet.utils.device_constant import int32_constant
 from warpconvnet.utils.ntuple import ntuple
 from warpconvnet.utils.logger import get_logger
 
@@ -102,11 +103,7 @@ def _apply_generative_policy(
         # Transposed with stride > 1: upsampling + densification
         # Scale input coordinates by stride to get finer resolution, then expand
         num_spatial_dims = batch_indexed_in_coords.shape[1] - 1
-        stride_tensor = torch.tensor(
-            [1] + list(stride),
-            dtype=batch_indexed_in_coords.dtype,
-            device=batch_indexed_in_coords.device,
-        )
+        stride_tensor = int32_constant((1, *stride), batch_indexed_in_coords.device)
         scaled_batch_indexed_coords = batch_indexed_in_coords * stride_tensor
         scaled_coords = _intcoords_from_batch_indexed(
             input_coords,
