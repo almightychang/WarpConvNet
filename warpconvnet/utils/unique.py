@@ -135,14 +135,20 @@ def unique_hashmap(
         unique_indices: bcoords[unique_indices] == unique
         hash_table: PackedHashTable instance.
     """
+    table = coordinate_hash_table(bcoords, check_range=check_range)
+    return table.unique_index, table
+
+
+def coordinate_hash_table(
+    bcoords: Int[Tensor, "N D"], check_range: bool = True  # noqa: F821
+) -> PackedHashTable:
     assert "cuda" in str(
         bcoords.device
     ), f"Batched coordinates must be on cuda device, got {bcoords.device}"
     # Pad 3D coords to 4D for PackedHashTable
     if bcoords.shape[1] == 3:
         bcoords = torch.nn.functional.pad(bcoords, (0, 1), value=0)
-    table = PackedHashTable.from_coords(bcoords, device=bcoords.device, check_range=check_range)
-    return table.unique_index, table
+    return PackedHashTable.from_coords(bcoords, device=bcoords.device, check_range=check_range)
 
 
 @dataclass

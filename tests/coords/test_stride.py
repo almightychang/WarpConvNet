@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import warnings
+
 import pytest
 import torch
 
@@ -54,3 +56,24 @@ def test_stride_coords_matches_floor_division_per_batch():
     for b, c in enumerate(coords):
         expected = torch.div(c, divisor, rounding_mode="floor").unique(dim=0)
         assert torch.equal(out[offsets[b] : offsets[b + 1], 1:].cpu().unique(dim=0), expected)
+
+
+def test_stride_coords_with_known_batch_count_reads_back_once():
+    torch.manual_seed(2)
+    coords = [torch.randint(-50, 50, (n, 3), dtype=torch.int32) for n in (3000, 2000, 0)]
+    bcoords = batch_indexed_coordinates(
+        torch.cat(coords).cuda(), torch.tensor([0, 3000, 5000, 5000])
+    )
+    expected, expected_offsets = stride_coords(bcoords, stride=(2, 2, 2))
+    torch.cuda.synchronize()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            out, offsets = stride_coords(bcoords, (2, 2, 2), check_range=False, num_batches=3)
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+    syncs = [w for w in caught if "called a synchronizing CUDA operation" in str(w.message)]
+    assert len(syncs) == 1
+    assert torch.equal(out.unique(dim=0), expected.unique(dim=0))
+    assert offsets.tolist() == [*expected_offsets.tolist(), expected_offsets[-1].item()]

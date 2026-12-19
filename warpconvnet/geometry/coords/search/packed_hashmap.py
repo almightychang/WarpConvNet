@@ -214,12 +214,17 @@ class PackedHashTable(PackedHashTableBase):
             )
 
     @property
-    def unique_index(self) -> Tensor:
-        """Get sorted unique indices from the hash table: the inserted row each key keeps."""
+    def unique_mask(self) -> Tensor:
+        """Whether each inserted row is the one its key keeps."""
         assert self._keys is not None, "Call insert() first"
         kept = self.search(self.vector_keys)
         rows = torch.arange(kept.shape[0], dtype=kept.dtype, device=kept.device)
-        return torch.nonzero(kept == rows).squeeze(1).int()
+        return kept == rows
+
+    @property
+    def unique_index(self) -> Tensor:
+        """Get sorted unique indices from the hash table: the inserted row each key keeps."""
+        return torch.nonzero(self.unique_mask).squeeze(1).int()
 
     def _get_coarse(self, stride: int) -> "PackedHashTable":
         """Get or build a coarse hash table at the given stride.
