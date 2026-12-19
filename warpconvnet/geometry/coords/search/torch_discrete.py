@@ -271,7 +271,8 @@ def _kernel_map_from_size(
     counts = offsets[1:]
     _C.cuhash.postprocess_count(found_in_coord_index, counts, num_offsets, num_query_coords)
     counts.cumsum_(dim=0)
-    num_total_maps = offsets[-1].item()
+    host_offsets = offsets.cpu()
+    num_total_maps = int(host_offsets[-1])
 
     in_maps = torch.empty(num_total_maps, dtype=torch.int32, device=target_device)
     out_maps = torch.empty(num_total_maps, dtype=torch.int32, device=target_device)
@@ -287,7 +288,9 @@ def _kernel_map_from_size(
             num_query_coords,
         )
 
-    result = IntSearchResult(in_maps, out_maps, offsets, identity_map_index=identity_map_index)
+    result = IntSearchResult(
+        in_maps, out_maps, host_offsets, identity_map_index=identity_map_index, device_offsets=offsets
+    )
     result._pair_table = found_in_coord_index
     return result
 

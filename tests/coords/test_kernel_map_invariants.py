@@ -30,6 +30,7 @@ from warpconvnet.geometry.coords.ops.stride import stride_coords
 from warpconvnet.geometry.coords.search.packed_hashmap import PackedHashTable
 from warpconvnet.geometry.coords.search.search_results import IntSearchResult
 from warpconvnet.geometry.coords.search.torch_discrete import (
+    _kernel_map_from_size,
     generate_kernel_map,
     kernel_offsets_from_size,
 )
@@ -318,3 +319,22 @@ def test_swapped_kernel_map_builds_its_pair_table_without_sync():
     for k in range(len(kmap)):
         coarse_rows, fine_rows = swapped[k]
         assert torch.equal(pair_table[k * in_coords.shape[0] + fine_rows.long()], coarse_rows)
+
+
+def test_kernel_map_reads_its_offsets_back_once():
+    voxels = _scannet_like_voxels(n_per_batch=2000, batch_size=2, coord_range=64)
+    in_coords = batch_indexed_coordinates(voxels.coordinate_tensor, voxels.offsets)
+    table = PackedHashTable.from_coords(in_coords, device=in_coords.device)
+    _kernel_map_from_size(table, in_coords, (3, 3, 3))
+    torch.cuda.synchronize()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            kmap = _kernel_map_from_size(table, in_coords, (3, 3, 3))
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+    syncs = [w for w in caught if "called a synchronizing CUDA operation" in str(w.message)]
+    assert len(syncs) == 1
+    assert torch.equal(kmap.device_offsets(in_coords.device).cpu(), kmap.offsets)
+    assert kmap.offsets[-1] == len(kmap.in_maps)

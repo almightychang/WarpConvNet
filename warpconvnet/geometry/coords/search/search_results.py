@@ -69,11 +69,12 @@ class IntSearchResult:
         out_maps: Int[Tensor, "L"],  # noqa: F821
         offsets: Int[Tensor, "K + 1"],  # noqa: F821
         identity_map_index: Optional[int] = None,
+        device_offsets: Optional[Int[Tensor, "K + 1"]] = None,  # noqa: F821
     ):
         self.in_maps = in_maps
         self.out_maps = out_maps
         self.offsets = offsets.cpu()
-        self._device_offsets = offsets if offsets.is_cuda else None
+        self._device_offsets = offsets if offsets.is_cuda else device_offsets
         assert len(in_maps) == len(out_maps) == self.offsets[-1].item()
         self.identity_map_index = identity_map_index
         # Lazy-computed mask data for fused implicit GEMM kernels.
@@ -97,9 +98,9 @@ class IntSearchResult:
 
     def swapped(self) -> "IntSearchResult":
         """The map with in and out swapped, as transposed convolutions use it."""
-        result = IntSearchResult(self.out_maps, self.in_maps, self.offsets)
-        result._device_offsets = self._device_offsets
-        return result
+        return IntSearchResult(
+            self.out_maps, self.in_maps, self.offsets, device_offsets=self._device_offsets
+        )
 
     @torch.no_grad()
     def __getitem__(self, idx: int) -> Tuple[Int[Tensor, "N"], Int[Tensor, "N"]]:  # noqa: F821
